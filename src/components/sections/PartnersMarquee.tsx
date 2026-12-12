@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   AirtelMoneyLogo,
   MPesaLogo,
@@ -28,17 +28,17 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
-const payments = [
-  { name: "Airtel Money", logo: <AirtelMoneyLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
-  { name: "Vodacom M-Pesa", logo: <MPesaLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
-  { name: "Orange Money", logo: <OrangeMoneyLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
-  { name: "MTN MoMo", logo: <MtnMomoLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
-  { name: "Wave", logo: <WaveLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
-  { name: "PayPal", logo: <PayPalLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
-  { name: "Solana Pay", logo: <SolanaLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
-  { name: "Ethereum", logo: <EthereumLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
-  { name: "USDT Tether", logo: <TetherLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
-  { name: "Moov Money", logo: <MoovLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
+const payments: Array<{ name: string; method: PreviewMethod; logo: React.ReactNode }> = [
+  { name: "Airtel Money", method: "momo", logo: <AirtelMoneyLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
+  { name: "Vodacom M-Pesa", method: "momo", logo: <MPesaLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
+  { name: "Orange Money", method: "momo", logo: <OrangeMoneyLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
+  { name: "MTN MoMo", method: "momo", logo: <MtnMomoLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
+  { name: "Wave", method: "momo", logo: <WaveLogo className="w-10 h-10 shrink-0 rounded-xl object-contain bg-white p-1 border border-zinc-100 shadow-sm" /> },
+  { name: "PayPal", method: "paypal", logo: <PayPalLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
+  { name: "Solana Pay", method: "crypto", logo: <SolanaLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
+  { name: "Ethereum", method: "crypto", logo: <EthereumLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
+  { name: "USDT Tether", method: "btc", logo: <TetherLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
+  { name: "Moov Money", method: "momo", logo: <MoovLogo className="w-10 h-10 shrink-0 rounded-xl" /> },
 ];
 
 type PreviewMethod = "momo" | "paypal" | "crypto" | "btc";
@@ -47,28 +47,55 @@ export function PartnersMarquee() {
   const { language } = useLanguage();
   const isEn = language === "en";
   const [activeMethod, setActiveMethod] = useState<PreviewMethod>("momo");
-  const duplicatedPayments = [...payments, ...payments, ...payments];
+  const [radius, setRadius] = useState(330);
+
+  const ringRef = useRef<HTMLDivElement>(null);
+  const rotationYRef = useRef(0);
+  const tiltXRef = useRef(-8);
+  const velocityRef = useRef(0.18);
+  const targetVelocityRef = useRef(0.18);
+  const targetTiltXRef = useRef(-8);
+
+  useEffect(() => {
+    const updateRadius = () => {
+      setRadius(window.innerWidth < 640 ? 210 : window.innerWidth < 1024 ? 275 : 340);
+    };
+    updateRadius();
+    window.addEventListener("resize", updateRadius);
+    return () => window.removeEventListener("resize", updateRadius);
+  }, []);
+
+  useEffect(() => {
+    let rafId: number;
+    const animate = () => {
+      velocityRef.current += (targetVelocityRef.current - velocityRef.current) * 0.08;
+      tiltXRef.current += (targetTiltXRef.current - tiltXRef.current) * 0.08;
+      rotationYRef.current = (rotationYRef.current + velocityRef.current) % 360;
+
+      if (ringRef.current) {
+        ringRef.current.style.transform = `rotateX(${tiltXRef.current.toFixed(2)}deg) rotateY(${rotationYRef.current.toFixed(2)}deg)`;
+      }
+      rafId = requestAnimationFrame(animate);
+    };
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width - 0.5;
+    const relY = (e.clientY - rect.top) / rect.height - 0.5;
+    targetVelocityRef.current = relX * 2.8;
+    targetTiltXRef.current = -8 + relY * -10;
+  };
+
+  const handleMouseLeave = () => {
+    targetVelocityRef.current = 0.18;
+    targetTiltXRef.current = -8;
+  };
 
   return (
     <section className="py-20 bg-gradient-to-b from-white to-slate-50/40 dark:from-zinc-950 dark:to-zinc-900/40 border-b border-zinc-200/80 dark:border-white/5 overflow-hidden relative">
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-        @keyframes marquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-33.33333%); }
-        }
-        .marquee-inner {
-          display: flex;
-          width: max-content;
-          animation: marquee 40s linear infinite;
-        }
-        .marquee-inner:hover {
-          animation-play-state: paused;
-        }
-      `,
-        }}
-      />
 
       <div className="container mx-auto px-4 sm:px-6 md:px-12 max-w-7xl mb-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -342,30 +369,63 @@ export function PartnersMarquee() {
         </div>
       </div>
 
-      {/* Marquee Title */}
-      <div className="container mx-auto px-6 md:px-12 max-w-7xl mb-6">
-        <p className="text-[10px] text-zinc-400 dark:text-zinc-500 font-black uppercase tracking-widest text-center lg:text-left">
+      {/* 3D Rotating Circle Title */}
+      <div className="container mx-auto px-6 md:px-12 max-w-7xl mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <p className="text-[10px] text-zinc-400 dark:text-zinc-500 font-black uppercase tracking-widest text-center sm:text-left">
           {isEn ? "Fully integrated & automated payment methods" : "Méthodes de paiement entièrement intégrées & automatisées"}
+        </p>
+        <p className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 text-center sm:text-right">
+          {isEn ? "Move cursor to rotate the 3D ring • Click any method" : "Passez le curseur pour faire pivoter le cercle 3D"}
         </p>
       </div>
 
-      {/* Marquee track */}
-      <div className="relative w-full flex items-center overflow-hidden py-4 bg-slate-50/50 dark:bg-zinc-900/20 border-y border-zinc-100 dark:border-white/5">
-        <div className="absolute left-0 top-0 bottom-0 w-16 md:w-32 bg-gradient-to-r from-white dark:from-zinc-950 to-transparent z-10 pointer-events-none" />
-        <div className="absolute right-0 top-0 bottom-0 w-16 md:w-32 bg-gradient-to-l from-white dark:from-zinc-950 to-transparent z-10 pointer-events-none" />
+      {/* Interactive 3D Rotating Ring */}
+      <div
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className="relative w-full h-[260px] sm:h-[300px] flex items-center justify-center overflow-hidden bg-slate-50/50 dark:bg-zinc-900/20 border-y border-zinc-100 dark:border-white/5 select-none cursor-grab active:cursor-grabbing"
+        style={{ perspective: "1200px" }}
+      >
+        {/* Subtle center orbital glow */}
+        <div className="absolute w-72 h-72 rounded-full bg-gradient-to-tr from-teal-500/15 via-blue-500/10 to-purple-500/15 blur-2xl pointer-events-none" />
+        <div className="absolute w-44 h-44 rounded-full border border-teal-500/20 dark:border-teal-400/20 pointer-events-none flex items-center justify-center">
+          <div className="text-center px-3">
+            <span className="text-[9px] font-black uppercase tracking-widest text-teal-600 dark:text-teal-400 block">
+              Ansella Pay
+            </span>
+            <span className="text-[10px] font-semibold text-zinc-400">360° Global</span>
+          </div>
+        </div>
 
-        <div className="marquee-inner">
-          {duplicatedPayments.map((payment, index) => (
-            <div
-              key={index}
-              className="flex items-center gap-3.5 mx-5 md:mx-7 py-3 px-5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-sm hover:shadow-md dark:hover:border-zinc-700 transition-all cursor-pointer group shrink-0"
-            >
-              <div className="transition-transform group-hover:scale-105">{payment.logo}</div>
-              <span className="text-xs font-black text-zinc-800 dark:text-zinc-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                {payment.name}
-              </span>
-            </div>
-          ))}
+        {/* 3D Ring Stage */}
+        <div
+          ref={ringRef}
+          className="relative w-[170px] h-[76px]"
+          style={{
+            transformStyle: "preserve-3d",
+            transform: "rotateX(-8deg) rotateY(0deg)",
+          }}
+        >
+          {payments.map((payment, index) => {
+            const angle = (360 / payments.length) * index;
+            return (
+              <button
+                key={payment.name}
+                type="button"
+                onClick={() => setActiveMethod(payment.method)}
+                style={{
+                  transform: `rotateY(${angle}deg) translateZ(${radius}px)`,
+                  backfaceVisibility: "visible",
+                }}
+                className="absolute inset-0 flex items-center gap-3 px-4 py-3 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-700/80 rounded-2xl shadow-lg hover:shadow-xl hover:border-teal-500 dark:hover:border-teal-400 transition-colors cursor-pointer group"
+              >
+                <div className="transition-transform group-hover:scale-110 shrink-0">{payment.logo}</div>
+                <span className="text-xs font-black text-zinc-800 dark:text-zinc-100 group-hover:text-teal-600 dark:group-hover:text-teal-400 whitespace-nowrap truncate">
+                  {payment.name}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>
