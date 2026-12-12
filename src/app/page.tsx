@@ -1,7 +1,9 @@
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { FloatingSupportButton } from "@/components/layout/FloatingSupportButton";
 import { Hero } from "@/components/sections/Hero";
 import { DigitalProductsSpotlight } from "@/components/sections/DigitalProductsSpotlight";
+import { PlatformWorkflowShowcase } from "@/components/sections/PlatformWorkflowShowcase";
 import { ValueProposition } from "@/components/sections/ValueProposition";
 import { WhyChooseUs } from "@/components/sections/WhyChooseUs";
 import { FeaturesGrid } from "@/components/sections/FeaturesGrid";
@@ -19,12 +21,13 @@ export default function Home() {
       <Navbar />
       <main className="flex-1">
         <Hero />
+        <PartnersMarquee />
+        <PlatformWorkflowShowcase />
         <DigitalProductsSpotlight />
         <LogoBanner />
-        <PartnersMarquee />
+        <FeaturesGrid />
         <ValueProposition />
         <WhyChooseUs />
-        <FeaturesGrid />
         <Testimonials />
         <InfoRDC />
         <Pricing />
@@ -32,6 +35,7 @@ export default function Home() {
         <FAQ />
       </main>
       <Footer />
+      <FloatingSupportButton />
     </div>
   );
 }
