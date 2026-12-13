@@ -329,15 +329,6 @@ export default function CourseDetailPage() {
                 )}
               </div>
 
-              {/* Free Preview Video Button (no registration needed) */}
-              <Link
-                href={`/courses/${course.id}/preview`}
-                className="block w-full py-2.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-2 shadow-sm"
-              >
-                <PlayCircle className="w-4 h-4 text-emerald-400 animate-pulse" />
-                <span>Regarder 1 vidéo d&apos;aperçu gratuit (Sans compte)</span>
-              </Link>
-
               {hasCertificate ? (
                 <Link
                   href="/dashboard/certificates"

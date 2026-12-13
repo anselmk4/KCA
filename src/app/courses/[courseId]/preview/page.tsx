@@ -86,6 +86,8 @@ export default function CoursePreviewPlayerPage() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [canEditCourse, setCanEditCourse] = useState(false);
 
   // Layout & Navigation States
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -104,19 +106,64 @@ export default function CoursePreviewPlayerPage() {
 
   const loadPreviewData = useCallback(async () => {
     setLoading(true);
+    setAccessDenied(false);
     try {
+      // 0. Exiger une session authentifiée
+      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      if (authErr || !user) {
+        setAccessDenied(true);
+        setLoading(false);
+        return;
+      }
+
       // 1. Charger les données du cours
       const { data: courseData, error: courseError } = await supabase
         .from("courses")
-        .select("id, title, description, instructor_id, profiles!instructor_id(full_name)")
+        .select("id, title, description, price, instructor_id, profiles!instructor_id(full_name)")
         .eq("id", courseId)
         .maybeSingle();
 
       if (courseError || !courseData) {
         console.error("[PreviewPlayer] Error loading course:", courseError?.message);
+        setAccessDenied(true);
         setLoading(false);
         return;
       }
+
+      // Vérifier si l'utilisateur est auteur, collaborateur, admin, ou apprenant admis/ayant payé
+      const isAuthor = courseData.instructor_id === user.id;
+
+      const [{ data: collabRow }, { data: userRoles }, { data: enrollmentRow }] = await Promise.all([
+        (supabase as any)
+          .from("course_collaborators")
+          .select("id")
+          .eq("course_id", courseId)
+          .eq("user_id", user.id)
+          .eq("status", "ACCEPTED")
+          .maybeSingle(),
+        supabase.from("user_roles").select("roles(name)").eq("user_id", user.id),
+        supabase
+          .from("enrollments")
+          .select("id, status")
+          .eq("student_id", user.id)
+          .eq("course_id", courseId)
+          .maybeSingle(),
+      ]);
+
+      const roleNames = (userRoles || []).map((ur: any) => ur.roles?.name).filter(Boolean);
+      const isAdmin = roleNames.some((r: string) => ["SUPER_ADMIN", "ADMIN", "ACADEMIC_ADMIN"].includes(r));
+      const isCollaborator = Boolean(collabRow);
+      const hasEditAccess = isAuthor || isCollaborator || isAdmin;
+      const isAdmittedStudent =
+        enrollmentRow?.status === "ACTIVE" || enrollmentRow?.status === "COMPLETED";
+
+      if (!hasEditAccess && !isAdmittedStudent) {
+        setAccessDenied(true);
+        setLoading(false);
+        return;
+      }
+
+      setCanEditCourse(hasEditAccess);
 
       setCourse({
         id: courseData.id,
@@ -298,18 +345,32 @@ export default function CoursePreviewPlayerPage() {
     );
   }
 
-  if (!course) {
+  if (accessDenied || !course) {
     return (
       <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4">
-        <XCircle className="w-16 h-16 text-red-500 mb-4 animate-bounce" />
-        <h2 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">Cours introuvable</h2>
-        <p className="text-zinc-500 dark:text-zinc-400 text-sm mb-6 text-center max-w-sm">Cette formation n&apos;existe pas ou a été retirée de la base de données.</p>
-        <button
-          onClick={() => router.push("/instructor/courses")}
-          className="px-5 py-2.5 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
-        >
-          Retour aux formations
-        </button>
+        <XCircle className="w-16 h-16 text-amber-500 mb-4" />
+        <h2 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">
+          {accessDenied ? "Accès restreint à cette formation" : "Cours introuvable"}
+        </h2>
+        <p className="text-zinc-500 dark:text-zinc-400 text-sm mb-6 text-center max-w-md">
+          {accessDenied
+            ? "Le contenu de ce cours est réservé uniquement à son auteur et aux apprenants admis ayant réglé leur inscription."
+            : "Cette formation n'existe pas ou a été retirée."}
+        </p>
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/courses/${courseId}`}
+            className="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 text-white font-bold rounded-xl text-xs transition-colors"
+          >
+            Voir la fiche du cours / S&apos;inscrire
+          </Link>
+          <Link
+            href="/courses"
+            className="px-5 py-2.5 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white font-bold rounded-xl text-xs transition-colors"
+          >
+            Catalogue
+          </Link>
+        </div>
       </div>
     );
   }
@@ -320,12 +381,14 @@ export default function CoursePreviewPlayerPage() {
       <header className="h-16 border-b border-zinc-200/80 dark:border-zinc-800 px-4 sm:px-6 flex items-center justify-between shrink-0 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl sticky top-0 z-40 shadow-sm">
         <div className="flex items-center gap-3.5 min-w-0">
           <button
-            onClick={() => router.push(`/instructor/courses/${course.id}`)}
+            onClick={() =>
+              router.push(canEditCourse ? `/instructor/courses/${course.id}` : `/courses/${course.id}`)
+            }
             className="p-2.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:text-teal-600 border border-zinc-200 dark:border-zinc-700 rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1.5 text-xs font-bold"
-            title="Retourner à l'éditeur"
+            title={canEditCourse ? "Retourner à l'éditeur" : "Retour au cours"}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden md:inline">Éditer le cours</span>
+            <span className="hidden md:inline">{canEditCourse ? "Éditer le cours" : "Retour au cours"}</span>
           </button>
           
           <div className="min-w-0 border-l border-zinc-200 dark:border-zinc-800 pl-3.5">
@@ -334,7 +397,7 @@ export default function CoursePreviewPlayerPage() {
             </h1>
             <p className="text-[10px] text-teal-600 dark:text-teal-400 font-extrabold uppercase tracking-wider flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
-              Aperçu en direct Instructeur
+              {canEditCourse ? "Aperçu en direct Instructeur" : "Espace Lecture"}
             </p>
           </div>
         </div>
@@ -350,12 +413,14 @@ export default function CoursePreviewPlayerPage() {
             <span>Programme</span>
           </button>
 
-          <Link
-            href={`/instructor/courses/${course.id}`}
-            className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-extrabold text-xs shadow-md shadow-teal-500/20 transition-all cursor-pointer"
-          >
-            Modifier le cours
-          </Link>
+          {canEditCourse && (
+            <Link
+              href={`/instructor/courses/${course.id}`}
+              className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-extrabold text-xs shadow-md shadow-teal-500/20 transition-all cursor-pointer"
+            >
+              Modifier le cours
+            </Link>
+          )}
         </div>
       </header>
 

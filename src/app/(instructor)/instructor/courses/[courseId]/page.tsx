@@ -325,6 +325,28 @@ export default function CourseDetailPage() {
         if (!silent) setLoading(false);
         return;
       }
+
+      // Strict ownership / collaborator / admin check
+      if (courseData.instructor_id !== user.id) {
+        const [{ data: collabRow }, { data: userRoles }] = await Promise.all([
+          (supabase as any)
+            .from("course_collaborators")
+            .select("id")
+            .eq("course_id", courseId)
+            .eq("user_id", user.id)
+            .eq("status", "ACCEPTED")
+            .maybeSingle(),
+          supabase.from("user_roles").select("roles(name)").eq("user_id", user.id),
+        ]);
+        const roleNames = (userRoles || []).map((ur: any) => ur.roles?.name).filter(Boolean);
+        const isAdmin = roleNames.some((r: string) => ["SUPER_ADMIN", "ADMIN", "ACADEMIC_ADMIN"].includes(r));
+        if (!collabRow && !isAdmin) {
+          setCourse(null);
+          if (!silent) setLoading(false);
+          return;
+        }
+      }
+
       setCourse(courseData as unknown as CourseData);
       const cd = courseData as unknown as Record<string, unknown>;
 
