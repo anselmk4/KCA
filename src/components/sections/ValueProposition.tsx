@@ -2,6 +2,7 @@
 
 import { useLanguage } from "@/context/LanguageContext";
 import { Target3DIcon, GrowthChart3DIcon, SmartLearning3DIcon } from "@/components/ui/ImageIcons";
+import { FrostedHeading } from "@/components/holiday/FrostAccumulation";
 
 export function ValueProposition() {
   const { language } = useLanguage();
@@ -37,9 +38,11 @@ export function ValueProposition() {
           <span className="text-xs font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-400/10 border border-teal-200 dark:border-teal-500/20 px-3.5 py-1 rounded-full uppercase tracking-widest inline-block mb-4">
             {language === "en" ? "Value Proposition" : "Valeur Ajoutée"}
           </span>
-          <h2 className="text-3xl md:text-4xl font-bold mb-4 text-zinc-900 dark:text-white">
-            {language === "en" ? "Our Value Proposition" : "Notre Proposition de Valeur"}
-          </h2>
+          <FrostedHeading align="center" size="section" className="pt-1">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-zinc-900 dark:text-white">
+              {language === "en" ? "Our Value Proposition" : "Notre Proposition de Valeur"}
+            </h2>
+          </FrostedHeading>
           <p className="text-lg text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
             {language === "en" 
               ? "ANSELLA empowers trainers worldwide to share their knowledge globally." 

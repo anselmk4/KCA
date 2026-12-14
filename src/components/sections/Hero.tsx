@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { Book3DIcon, Diploma3DIcon, Shield3DIcon, RevenueCoin3DIcon, StudentsCommunity3DIcon } from "@/components/ui/ImageIcons";
 import { motion } from "framer-motion";
 import { useLanguage } from "@/context/LanguageContext";
+import { FrostedHeading } from "@/components/holiday/FrostAccumulation";
 
 export function Hero() {
   const { t, language } = useLanguage();
@@ -37,17 +38,19 @@ export function Hero() {
             </motion.div>
 
             {/* Title with Gradient Text */}
-            <motion.h1 
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.1 }}
-              className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-zinc-900 dark:text-white"
-            >
-              {t("hero.title1")}{" "}
-              <span className="bg-gradient-to-r from-teal-500 via-teal-400 to-indigo-500 dark:from-teal-400 dark:via-emerald-400 dark:to-indigo-400 bg-clip-text text-transparent">
-                {t("hero.title2")}
-              </span>
-            </motion.h1>
+            <FrostedHeading align="left" size="hero">
+              <motion.h1 
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.1 }}
+                className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-zinc-900 dark:text-white"
+              >
+                {t("hero.title1")}{" "}
+                <span className="bg-gradient-to-r from-teal-500 via-teal-400 to-indigo-500 dark:from-teal-400 dark:via-emerald-400 dark:to-indigo-400 bg-clip-text text-transparent">
+                  {t("hero.title2")}
+                </span>
+              </motion.h1>
+            </FrostedHeading>
 
             {/* Paragraphs description */}
             <div className="space-y-4 max-w-2xl">

@@ -3,6 +3,8 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { LogoFrostOverlay } from "@/components/holiday/FrostAccumulation";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { 
@@ -28,6 +30,8 @@ import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 export function Navbar() {
   const { t, language } = useLanguage();
   const isEn = language === "en";
+  const pathname = usePathname();
+  const isLandingPage = pathname === "/";
 
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -90,7 +94,8 @@ export function Navbar() {
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
         
         {/* Brand Logo */}
-        <Link href="/" className="flex items-center shrink-0 mr-4">
+        <Link href="/" className="relative flex items-center shrink-0 mr-4">
+          {isLandingPage && <LogoFrostOverlay variant="compact" />}
           <Image src="/logo.png" alt="ANSELLA Logo" width={140} height={42} className="object-contain h-9 w-auto dark:hidden" priority />
           <Image src="/logo-dark.png" alt="ANSELLA Logo" width={140} height={42} className="object-contain h-9 w-auto hidden dark:block" priority />
         </Link>

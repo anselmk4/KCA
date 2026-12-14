@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLanguage } from "@/context/LanguageContext";
+import { FrostedHeading } from "@/components/holiday/FrostAccumulation";
 
 export function CTA() {
   const { language } = useLanguage();
@@ -29,18 +30,20 @@ export function CTA() {
         </motion.div>
 
         {/* Text with Reveal Animation */}
-        <motion.h2 
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-3xl md:text-5xl lg:text-6xl font-black mb-6 tracking-tight max-w-4xl mx-auto leading-tight text-zinc-900 dark:text-white"
-        >
-          {language === "en" ? "Don't wait any longer to create your online course " : "N’attendez plus pour créer votre formation en ligne "}
-          <span className="bg-gradient-to-r from-teal-400 to-indigo-400 bg-clip-text text-transparent">
-            {language === "en" ? "simply." : "simplement."}
-          </span>
-        </motion.h2>
+        <FrostedHeading align="center" size="section" className="pt-2">
+          <motion.h2 
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="text-3xl md:text-5xl lg:text-6xl font-black mb-6 tracking-tight max-w-4xl mx-auto leading-tight text-zinc-900 dark:text-white"
+          >
+            {language === "en" ? "Don't wait any longer to create your online course " : "N’attendez plus pour créer votre formation en ligne "}
+            <span className="bg-gradient-to-r from-teal-400 to-indigo-400 bg-clip-text text-transparent">
+              {language === "en" ? "simply." : "simplement."}
+            </span>
+          </motion.h2>
+        </FrostedHeading>
         
         <motion.p 
           initial={{ opacity: 0, y: 20 }}

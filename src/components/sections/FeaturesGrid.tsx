@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, QrCode, Sparkles, TrendingUp, ShieldCheck } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import { useLanguage } from "@/context/LanguageContext";
+import { FrostedHeading } from "@/components/holiday/FrostAccumulation";
 import {
   MobileMoney3DIcon,
   QuizExam3DIcon,
@@ -43,12 +44,14 @@ export function FeaturesGrid() {
           <span className="text-xs font-bold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-400/10 border border-teal-200 dark:border-teal-500/20 px-3.5 py-1 rounded-full uppercase tracking-widest">
             {isEn ? "Complete Creator Suite" : "Suite Complète Créateurs"}
           </span>
-          <h2 className="text-3xl md:text-5xl font-black tracking-tight text-zinc-900 dark:text-white leading-tight">
-            {isEn ? "A world-class " : "Une plateforme d'enseignement de "}
-            <span className="bg-gradient-to-r from-teal-500 to-indigo-500 bg-clip-text text-transparent">
-              {isEn ? "teaching platform" : "classe mondiale"}
-            </span>
-          </h2>
+          <FrostedHeading align="center" size="section" className="pt-2">
+            <h2 className="text-3xl md:text-5xl font-black tracking-tight text-zinc-900 dark:text-white leading-tight">
+              {isEn ? "A world-class " : "Une plateforme d'enseignement de "}
+              <span className="bg-gradient-to-r from-teal-500 to-indigo-500 bg-clip-text text-transparent">
+                {isEn ? "teaching platform" : "classe mondiale"}
+              </span>
+            </h2>
+          </FrostedHeading>
           <p className="text-base text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
             {isEn
               ? "Every module on ANSELLA mirrors a real operational workflow: automated multi-rail payments, QR-verified certificates, AI course & quiz generation, and retention analytics."
