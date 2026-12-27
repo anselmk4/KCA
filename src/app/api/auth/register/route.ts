@@ -108,10 +108,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Security check: restrict registration role strictly to STUDENT or INSTRUCTOR
-    let finalRole = String(role || "STUDENT").trim().toUpperCase();
-    if (!ALLOWED_REGISTRATION_ROLES.includes(finalRole)) {
-      finalRole = "STUDENT";
-    }
+    const rawRole = String(role || "STUDENT").trim().toUpperCase();
+    const finalRole: "STUDENT" | "INSTRUCTOR" = rawRole === "INSTRUCTOR" ? "INSTRUCTOR" : "STUDENT";
 
     const cleanAcademyName = String(academyName || "").trim();
     const cleanBio = String(bio || "").trim();
