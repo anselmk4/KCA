@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { COUNTRIES } from "@/lib/countries";
+import { isDisposableEmail } from "@/lib/security";
 
 const ALLOWED_REGISTRATION_ROLES = ["STUDENT", "INSTRUCTOR"];
 const MAX_UNAUTHENTICATED_BOOTSTRAP_WINDOW_MS = 10 * 60 * 1000; // 10 minutes after signUp
@@ -30,6 +31,13 @@ export async function POST(req: NextRequest) {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
+
+    if (isDisposableEmail(normalizedEmail)) {
+      return NextResponse.json(
+        { error: "Les adresses email temporaires ou jetables ne sont pas autorisées." },
+        { status: 400 }
+      );
+    }
 
     // 0. Verify caller identity: either an active session for `userId` OR a freshly created auth.users record (< 10 min) matching `email`
     const supabase = await createClient();
@@ -78,10 +86,15 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanGenderRaw = String(gender || "").trim().toLowerCase();
-    const cleanGender =
-      cleanGenderRaw === "female" || cleanGenderRaw === "femme" || cleanGenderRaw === "f"
-        ? "female"
-        : "male";
+    let cleanGender: "male" | "female" | null = null;
+    if (cleanGenderRaw === "female" || cleanGenderRaw === "femme" || cleanGenderRaw === "f") {
+      cleanGender = "female";
+    } else if (cleanGenderRaw === "male" || cleanGenderRaw === "homme" || cleanGenderRaw === "m") {
+      cleanGender = "male";
+    }
+    if (!cleanGender) {
+      return NextResponse.json({ error: "Le genre est obligatoire." }, { status: 400 });
+    }
 
     // Security check: restrict registration role strictly to STUDENT or INSTRUCTOR
     let finalRole = (role || "STUDENT").toString().trim().toUpperCase();

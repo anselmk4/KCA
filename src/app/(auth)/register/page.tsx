@@ -421,165 +421,69 @@ function RegisterForm() {
     setLoading(true);
 
     try {
-      // Check email uniqueness before calling signUp (since signUp returns a fake success if enumeration protection is on)
-      const emailCheckRes = await fetch("/api/auth/check-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      if (emailCheckRes.ok) {
-        const emailCheckData = await emailCheckRes.json();
-        if (emailCheckData.exists) {
-          throw new Error("Cet email est déjà utilisé. Essayez de vous connecter.");
-        }
-      }
-
-      // Security check (CAPTCHA + rate limit)
-      const secRes = await fetch("/api/auth/security-check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: captchaToken, action: "register" }),
-      });
-      if (!secRes.ok) {
-        const secData = await secRes.json();
-        throw new Error(secData.error || "La vérification de sécurité a échoué.");
-      }
-
       const fullPhone = `${dialCode}${phoneNumber.replace(/\s/g, "")}`;
+      const storedRef = localStorage.getItem("ansella_referral_code");
 
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name,
-            role: role || "STUDENT",
-            country,
-            nationality: selectedCountry?.name || country,
-            phone_number: fullPhone,
-            phone: fullPhone,
-            gender,
-            // Instructor
-            academy_name: academyName || null,
-            bio: bio || null,
-            thematic: role === "INSTRUCTOR" ? (thematic === "other" ? customThematic : thematic) : null,
-            // Student
-            student_level: studentLevel || null,
-            interest_course: interestCourse || null,
-          },
+      const registerRes = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          role: role || "STUDENT",
+          country,
+          phone: fullPhone,
+          gender,
+          academyName: academyName || null,
+          bio: bio || null,
+          thematic: role === "INSTRUCTOR" ? (thematic === "other" ? customThematic : thematic) : null,
+          studentLevel: studentLevel || null,
+          interestCourse: interestCourse || null,
+          referralCode: storedRef || null,
+          captchaToken,
           emailRedirectTo: `${window.location.origin}/auth/callback?role=${encodeURIComponent(role || "STUDENT")}&next=/auth/confirmed`,
-        },
+        }),
       });
 
-      if (authError) {
-        const msg = authError.message.toLowerCase();
-        if (msg.includes("already registered") || msg.includes("user already exists") || msg.includes("duplicate")) {
-          setFormError("Cet email est déjà utilisé. Essayez de vous connecter.");
-        } else if (msg.includes("database error saving new user")) {
-          setFormError("Erreur lors de la création. Cet email est peut-être déjà utilisé.");
-        } else if (msg.includes("password")) {
-          setFormError("Mot de passe trop faible. Minimum 8 caractères.");
-        } else if (msg.includes("invalid email") || msg.includes("unable to validate email")) {
-          setFormError("Adresse email invalide.");
-        } else if (msg.includes("rate limit")) {
-          setFormError("Trop de tentatives. Attendez quelques minutes et réessayez.");
-        } else {
-          setFormError(authError.message);
-        }
+      const registerData = await registerRes.json().catch(() => ({}));
+      if (!registerRes.ok) {
+        setFormError(registerData.error || "Erreur lors de l'inscription. Réessayez.");
         setCaptchaResetKey((k) => k + 1);
         setLoading(false);
         return;
       }
 
-      const sessionUser = authData.user;
-      if (!sessionUser) {
+      const sessionUser = registerData.user;
+      if (!sessionUser?.id) {
         setFormError("Erreur lors de l'inscription. Réessayez.");
         setCaptchaResetKey((k) => k + 1);
         setLoading(false);
         return;
       }
 
-      // ── CRITICAL: write the simulated session IMMEDIATELY after signUp ──
-      // This must happen before any async API call so the layout guard
-      // always finds a valid session in localStorage on navigation.
+      const hasSession = Boolean(registerData.hasSession);
+
+      // ── CRITICAL: write the simulated session IMMEDIATELY after registration ──
       setSimulatedSession({
         userId: sessionUser.id,
         name,
-        email,
+        email: sessionUser.email || email,
         role: (role || "STUDENT") as any,
         status: "ACTIVE",
         plan: "FREE",
       });
 
       // Mark the email as unconfirmed if there is no active Supabase session yet
-      if (!authData.session) {
+      if (!hasSession) {
         localStorage.setItem("kuettu_unconfirmed_email", "true");
       } else {
         localStorage.setItem("kuettu_unconfirmed_email", "false");
+        await supabase.auth.refreshSession().catch(() => {});
       }
 
       // Store the registration role selection for robust confirmed page lookup
       localStorage.setItem("kuettu_registration_role", role || "STUDENT");
-
-      // Direct client fallback to ensure profiles table gets phone and nationality immediately
-      try {
-        await (supabase.from("profiles") as any)
-          .update({
-            phone: fullPhone,
-            nationality: selectedCountry?.name || country,
-          })
-          .eq("id", sessionUser.id);
-      } catch (clientErr) {
-        // Ignored if RLS requires service role, register-profile API will handle it
-      }
-
-      // Call register-profile API to build DB records with retry
-      const storedRef = localStorage.getItem("ansella_referral_code");
-      const registerPayload = {
-        userId: sessionUser.id,
-        email,
-        name,
-        role: role || "STUDENT",
-        country,
-        phone: fullPhone,
-        gender,
-        academyName: academyName || null,
-        bio: bio || null,
-        thematic: role === "INSTRUCTOR" ? (thematic === "other" ? customThematic : thematic) : null,
-        studentLevel: studentLevel || null,
-        interestCourse: interestCourse || null,
-        referralCode: storedRef || null,
-      };
-
-      try {
-        let regProfileRes = await fetch("/api/auth/register-profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(registerPayload),
-        });
-
-        // Retry once on failure
-        if (!regProfileRes.ok) {
-          await new Promise((r) => setTimeout(r, 600));
-          regProfileRes = await fetch("/api/auth/register-profile", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(registerPayload),
-          });
-        }
-
-        if (!regProfileRes.ok) {
-          const errData = await regProfileRes.json().catch(() => ({}));
-          console.error("[register] register-profile API error:", errData);
-          if (errData.error) {
-            setFormError(errData.error);
-            setLoading(false);
-            return;
-          }
-        }
-      } catch (apiErr) {
-        console.error("[register] register-profile fetch failed:", apiErr);
-      }
 
       if (storedRef) {
         localStorage.removeItem("ansella_referral_code");
@@ -597,7 +501,7 @@ function RegisterForm() {
 
       // If email confirmation is required (session is null), redirect to login with query params.
       // Otherwise, log in immediately and redirect directly to their destination or dashboard.
-      if (!authData.session) {
+      if (!hasSession) {
         const nextQuery = queryNext ? `&next=${encodeURIComponent(queryNext)}` : "";
         router.push(`/login?registered=true&email=${encodeURIComponent(email)}&role=${role}${nextQuery}`);
       } else {
@@ -625,10 +529,10 @@ function RegisterForm() {
           }
 
           // In-app welcome coupon notification (valid 48h) via client Supabase
-          if (authData.user) {
+          if (sessionUser) {
             try {
               await supabase.from("notifications").insert({
-                user_id: authData.user.id,
+                user_id: sessionUser.id,
                 title: "🎁 Bienvenue ! Votre coupon de -15% est prêt",
                 message: "Profitez de votre coupon de bienvenue exclusif BIENVENUE15 valable pendant 48h sur la formation de votre choix !",
                 type: "SUCCESS",

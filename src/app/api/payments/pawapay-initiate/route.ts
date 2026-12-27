@@ -18,9 +18,20 @@ import {
   sanitizeBuyerPhone, 
   sanitizeBuyerName 
 } from '@/lib/payments-meta';
+import { checkRateLimit, getClientIp, isDisposableEmail } from '@/lib/security';
 
 export async function POST(req: NextRequest) {
   try {
+    // 0. IP rate limit to prevent payment initiation spam
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`pawapay-init:${ip}`, 8, 5 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Trop de tentatives de paiement. Veuillez patienter quelques minutes.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createClient();
 
     // 1. Verify user session or allow guest checkout with email for digital products
@@ -53,6 +64,23 @@ export async function POST(req: NextRequest) {
 
     if (!user && !userEmail) {
       return NextResponse.json({ error: 'Veuillez fournir une adresse email pour recevoir votre produit digital.' }, { status: 400 });
+    }
+
+    // Validate phone number minimum length
+    const phoneDigits = String(phoneNumber).replace(/\D/g, '');
+    if (phoneDigits.length < 8) {
+      return NextResponse.json({ error: 'Numéro de téléphone Mobile Money invalide.' }, { status: 400 });
+    }
+
+    // Reject disposable email addresses for guest checkout
+    if (!user) {
+      const candidateEmail = sanitizeBuyerEmail(userEmail);
+      if (!candidateEmail || isDisposableEmail(candidateEmail)) {
+        return NextResponse.json(
+          { error: 'Les adresses email temporaires ou jetables ne sont pas autorisées.' },
+          { status: 400 }
+        );
+      }
     }
 
     // 3. Fetch user profile to retrieve country if authenticated
@@ -177,12 +205,46 @@ export async function POST(req: NextRequest) {
     let cleanBuyerPhone = sanitizeBuyerPhone(formattedPhone || phoneNumber);
     let cleanBuyerName = sanitizeBuyerName(userName || user?.user_metadata?.full_name, cleanBuyerEmail);
 
+    // Database-backed anti-spam throttle on PENDING payments (before creating any guest account/order)
+    let throttleUserId: string | undefined = user?.id;
+    if (!throttleUserId && cleanBuyerEmail) {
+      const { data: existingGuestProfile } = await dbClient
+        .from('profiles')
+        .select('id')
+        .eq('email', cleanBuyerEmail)
+        .maybeSingle();
+      if (existingGuestProfile?.id) {
+        throttleUserId = existingGuestProfile.id;
+      }
+    }
+
+    if (throttleUserId) {
+      const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { count: pendingCount } = await dbClient
+        .from('payments')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', throttleUserId)
+        .eq('status', 'PENDING')
+        .gte('created_at', fifteenMinutesAgo);
+
+      if ((pendingCount || 0) >= 3) {
+        return NextResponse.json(
+          {
+            error:
+              'Vous avez déjà plusieurs paiements en attente. Veuillez valider votre transaction sur votre téléphone ou patienter quelques minutes.',
+          },
+          { status: 429 }
+        );
+      }
+    }
+
     if (!effectiveUserId && cleanBuyerEmail) {
       const guestRes = await resolveOrCreateGuestUser(
         supabaseAdmin,
         cleanBuyerEmail,
         cleanBuyerPhone,
-        cleanBuyerName
+        cleanBuyerName,
+        countryConfig.names[0] || userCountry
       );
       effectiveUserId = guestRes.userId;
       cleanBuyerEmail = guestRes.email || cleanBuyerEmail;
@@ -252,8 +314,8 @@ export async function POST(req: NextRequest) {
           carrier: effectiveCarrier,
           country: userCountry,
         },
-        // Encode carrier, type, itemId and buyer metadata for webhook resolution & admin visibility
-        method: `${carrier}::${type}::${itemId}::${type === 'DIGITAL_PRODUCT' ? encodedBuyerMeta : (cycle || 'MONTHLY')}`,
+        // Encode normalized carrier, type, itemId and buyer metadata for webhook resolution & admin visibility
+        method: `${effectiveCarrier}::${type}::${itemId}::${type === 'DIGITAL_PRODUCT' ? encodedBuyerMeta : (cycle || 'MONTHLY')}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       } as any);

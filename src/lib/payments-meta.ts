@@ -170,11 +170,13 @@ export async function resolveOrCreateGuestUser(
   supabaseAdmin: any,
   rawEmail: string,
   rawPhone?: string,
-  rawName?: string
+  rawName?: string,
+  rawCountry?: string
 ): Promise<{ userId: string; email: string; phone: string; name: string }> {
   const cleanEmail = sanitizeBuyerEmail(rawEmail);
   const cleanPhone = sanitizeBuyerPhone(rawPhone);
   const cleanName = sanitizeBuyerName(rawName, cleanEmail);
+  const cleanCountry = rawCountry ? String(rawCountry).trim() : "";
 
   if (!cleanEmail) {
     return {
@@ -189,18 +191,21 @@ export async function resolveOrCreateGuestUser(
   try {
     const { data: existingProfile } = await supabaseAdmin
       .from("profiles")
-      .select("id, email, full_name, phone, phone_number")
+      .select("id, email, full_name, phone, phone_number, nationality")
       .eq("email", cleanEmail)
       .maybeSingle();
 
     if (existingProfile?.id) {
-      // Mettre à jour le téléphone ou le nom si manquant
+      // Mettre à jour le téléphone, le nom ou le pays si manquant
       const updates: any = {};
       if (cleanPhone && !existingProfile.phone && !existingProfile.phone_number) {
         updates.phone = cleanPhone;
       }
       if (cleanName && (!existingProfile.full_name || existingProfile.full_name === "Client")) {
         updates.full_name = cleanName;
+      }
+      if (cleanCountry && !existingProfile.nationality) {
+        updates.nationality = cleanCountry;
       }
       if (Object.keys(updates).length > 0) {
         await supabaseAdmin.from("profiles").update(updates).eq("id", existingProfile.id);
@@ -225,6 +230,7 @@ export async function resolveOrCreateGuestUser(
       user_metadata: {
         full_name: cleanName,
         phone: cleanPhone,
+        ...(cleanCountry ? { nationality: cleanCountry, country: cleanCountry } : {}),
       },
     });
 
@@ -237,6 +243,7 @@ export async function resolveOrCreateGuestUser(
           email: cleanEmail,
           full_name: cleanName,
           phone: cleanPhone,
+          ...(cleanCountry ? { nationality: cleanCountry } : {}),
           role: "STUDENT",
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -272,6 +279,7 @@ export async function resolveOrCreateGuestUser(
               email: cleanEmail,
               full_name: cleanName,
               phone: cleanPhone,
+              ...(cleanCountry ? { nationality: cleanCountry } : {}),
               role: "STUDENT",
               created_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
@@ -299,6 +307,7 @@ export async function resolveOrCreateGuestUser(
       email: cleanEmail,
       full_name: cleanName,
       phone: cleanPhone,
+      ...(cleanCountry ? { nationality: cleanCountry } : {}),
       role: "STUDENT",
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),

@@ -117,25 +117,16 @@ export async function GET(req: NextRequest) {
       const hasLoggedIn = !!authUser?.last_sign_in_at;
       const isEmailConfirmed = !!authUser?.email_confirmed_at;
 
-      // Status resolution:
-      // SUSPENDED stays SUSPENDED.
-      // All other accounts (active, connected, or registered) are ACTIVE.
-      // Auto-heal any profiles that were mistakenly set to INACTIVE.
-      let status: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE' = 'ACTIVE';
+      // Status resolution (read-only: never auto-activate or auto-confirm accounts on GET)
+      let status: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE' = 'INACTIVE';
       if (p.status === 'SUSPENDED') {
         status = 'SUSPENDED';
-      } else {
+      } else if (p.status === 'INACTIVE') {
+        status = 'INACTIVE';
+      } else if (p.status === 'ACTIVE') {
         status = 'ACTIVE';
-        if (p.status === 'INACTIVE' || !p.status) {
-          Promise.resolve(
-            supabaseAdmin.from('profiles').update({ status: 'ACTIVE' }).eq('id', p.id)
-          ).catch(() => {});
-          if (!isEmailConfirmed) {
-            Promise.resolve(
-              supabaseAdmin.auth.admin.updateUserById(p.id, { email_confirm: true })
-            ).catch(() => {});
-          }
-        }
+      } else {
+        status = (hasLoggedIn || isEmailConfirmed) ? 'ACTIVE' : 'INACTIVE';
       }
 
       // Merge data from both profiles and auth user_metadata (covering both column naming conventions)
