@@ -8,6 +8,7 @@ import {
   formatPawaPayPhoneNumber,
   normalizePawaPayCorrespondent,
   calculatePawaPayAmountWithFee,
+  isPawaPayProduction,
   PAWAPAY_FEE_RATE
 } from '@/lib/pawapay';
 import { resolveCoursePricing } from '@/lib/payment-pricing';
@@ -408,6 +409,16 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString()
       } as any).eq('id', orderId);
 
+      if (type === 'DIGITAL_PRODUCT') {
+        try {
+          await dbClient.from('digital_product_purchases').update({
+            payment_status: 'FAILED',
+          } as any).eq('transaction_id', paymentId);
+        } catch (purFailErr: any) {
+          console.warn('[pawapay-initiate] digital_product_purchases FAILED update warning:', purFailErr?.message);
+        }
+      }
+
       return NextResponse.json({ error: depositResult.error || 'La requête de dépôt PawaPay a échoué.' }, { status: 400 });
     }
 
@@ -416,7 +427,7 @@ export async function POST(req: NextRequest) {
       success: true,
       depositId: paymentId,
       status: depositResult.status,
-      isSandbox: process.env.PAWAPAY_ENVIRONMENT !== "production",
+      isSandbox: !isPawaPayProduction(),
       message: 'Requête PIN envoyée sur le mobile de l\'utilisateur.'
     });
 

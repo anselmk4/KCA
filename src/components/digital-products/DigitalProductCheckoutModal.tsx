@@ -74,6 +74,9 @@ export function DigitalProductCheckoutModal({
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [isSandboxMode, setIsSandboxMode] = useState(false);
   const [countdown, setCountdown] = useState(120);
+  const [operatorAvailability, setOperatorAvailability] = useState<
+    Record<string, "OPERATIONAL" | "DELAYED" | "CLOSED">
+  >({});
 
   const price = product ? Number(product.price) : 0;
   const { feeAmount, totalAmount: finalAmountWithFee } = calculatePawaPayAmountWithFee(price);
@@ -88,6 +91,47 @@ export function DigitalProductCheckoutModal({
       setMomoProvider(countryConfig.operators[0].id);
     }
   }, [userCountry]);
+
+  // Vérifier la disponibilité en direct des opérateurs PawaPay pour le pays sélectionné
+  useEffect(() => {
+    if (!isOpen || method !== "momo") return;
+    let cancelled = false;
+
+    const loadAvailability = async () => {
+      try {
+        const res = await fetch(
+          `/api/payments/pawapay-availability?country=${encodeURIComponent(userCountry)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+
+        const avail = (data?.availability || {}) as Record<
+          string,
+          "OPERATIONAL" | "DELAYED" | "CLOSED"
+        >;
+        setOperatorAvailability(avail);
+
+        // Basculer automatiquement vers un opérateur opérationnel si celui sélectionné est CLOSED
+        setMomoProvider((current) => {
+          if (avail[current] === "CLOSED") {
+            const fallback = countryConfig?.operators?.find(
+              (op) => avail[op.id] !== "CLOSED"
+            );
+            return fallback ? fallback.id : current;
+          }
+          return current;
+        });
+      } catch {
+        // fail-open
+      }
+    };
+
+    loadAvailability();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, method, userCountry]);
 
   // Réinitialiser les états lors de l'ouverture/fermeture
   useEffect(() => {
@@ -611,14 +655,36 @@ export function DigitalProductCheckoutModal({
                           onChange={(e) => setMomoProvider(e.target.value)}
                           className="w-full px-3 py-2.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-xs text-zinc-900 dark:text-white font-medium"
                         >
-                          {countryConfig?.operators?.map((op) => (
-                            <option key={op.id} value={op.id}>
-                              {op.name}
-                            </option>
-                          ))}
+                          {countryConfig?.operators?.map((op) => {
+                            const status = operatorAvailability[op.id];
+                            const suffix =
+                              status === "CLOSED"
+                                ? " (Indisponible)"
+                                : status === "DELAYED"
+                                ? " (Perturbé)"
+                                : "";
+                            return (
+                              <option key={op.id} value={op.id}>
+                                {op.name}
+                                {suffix}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
                     </div>
+
+                    {(operatorAvailability[momoProvider] === "CLOSED" ||
+                      operatorAvailability[momoProvider] === "DELAYED") && (
+                      <div className="p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                        <span>
+                          {operatorAvailability[momoProvider] === "CLOSED"
+                            ? "Cet opérateur est temporairement indisponible chez PawaPay. Veuillez choisir un autre opérateur ou payer par PayPal / Crypto."
+                            : "Cet opérateur subit actuellement des perturbations chez PawaPay. Vous pouvez essayer ou choisir un autre opérateur / PayPal / Crypto."}
+                        </span>
+                      </div>
+                    )}
 
                     <div>
                       <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">

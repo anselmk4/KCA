@@ -253,7 +253,11 @@ export function isPawaPayProduction(explicitEnv?: string): boolean {
 /**
  * Format human-readable error reasons from PawaPay response codes
  */
-export function formatPawaPayFailureReason(code?: any, rawMessage?: any): string {
+export function formatPawaPayFailureReason(
+  code?: any,
+  rawMessage?: any,
+  context: 'deposit' | 'payout' = 'deposit'
+): string {
   const extractText = (val: any): string => {
     if (!val) return '';
     if (typeof val === 'string') return val;
@@ -291,9 +295,12 @@ export function formatPawaPayFailureReason(code?: any, rawMessage?: any): string
     return "Flux de reversement (Payout) non provisionné chez PawaPay : Ce corridor Mobile Money n'est pas encore activé pour les versements sur votre compte PawaPay. Activez ce corridor dans votre console PawaPay ou enregistrez un versement direct manuel.";
   }
 
-  // 3. Insufficient funds in PawaPay wallet
+  // 3. Insufficient funds
   if (combined.includes('WALLET_OUT_OF_FUNDS') || combined.includes('INSUFFICIENT_FUNDS') || combined.includes('INSUFFICIENT_BALANCE') || combined.includes('INSUFFICIENT') || combined.includes('SOLDE')) {
-    return "Solde insuffisant dans votre portefeuille PawaPay (Bénin XOF) pour envoyer ce montant. Rechargez votre portefeuille PawaPay ou effectuez un versement manuel.";
+    if (context === 'payout') {
+      return "Solde insuffisant dans votre portefeuille PawaPay (Bénin XOF) pour envoyer ce montant. Rechargez votre portefeuille PawaPay ou effectuez un versement manuel.";
+    }
+    return "Solde insuffisant sur votre compte Mobile Money pour effectuer ce paiement. Veuillez recharger votre compte ou choisir un autre moyen de paiement.";
   }
 
   // 4. Recipient not found / invalid number on this operator
@@ -311,9 +318,21 @@ export function formatPawaPayFailureReason(code?: any, rawMessage?: any): string
     return "Identifiant de transaction déjà utilisé chez PawaPay. Un nouvel identifiant a été généré.";
   }
 
-  // 7. Provider unavailable or maintenance
-  if (combined.includes('PROVIDER_TEMPORARILY_UNAVAILABLE') || combined.includes('OUTAGE') || combined.includes('DOWN')) {
-    return "Le réseau de l'opérateur Mobile Money est temporairement indisponible ou en maintenance chez PawaPay. Veuillez réessayer un peu plus tard ou utiliser le versement direct manuel.";
+  // 7. Provider / correspondent unavailable or maintenance
+  if (
+    combined.includes('PROVIDER_TEMPORARILY_UNAVAILABLE') ||
+    combined.includes('CORRESPONDENT_TEMPORARILY_UNAVAILABLE') ||
+    combined.includes('CORRESPONDENT_UNAVAILABLE') ||
+    combined.includes('CURRENTLY UNAVAILABLE') ||
+    combined.includes('PROVIDER_UNAVAILABLE') ||
+    combined.includes('MAINTENANCE') ||
+    combined.includes('OUTAGE') ||
+    combined.includes('DOWN')
+  ) {
+    if (context === 'payout') {
+      return "Le réseau de l'opérateur Mobile Money est temporairement indisponible ou en maintenance chez PawaPay. Veuillez réessayer un peu plus tard ou utiliser le versement direct manuel.";
+    }
+    return "Le réseau de cet opérateur Mobile Money est temporairement indisponible chez PawaPay. Veuillez sélectionner un autre opérateur (ex: Airtel Money, Orange Money), réessayer dans quelques minutes ou utiliser PayPal / Crypto.";
   }
 
   // 8. User Cancelled
@@ -338,7 +357,10 @@ export function formatPawaPayFailureReason(code?: any, rawMessage?: any): string
     return `Transaction rejetée par PawaPay (${codeStr}).`;
   }
 
-  return "Transaction rejetée par PawaPay. Vérifiez les informations du bénéficiaire et votre solde PawaPay.";
+  if (context === 'payout') {
+    return "Transaction rejetée par PawaPay. Vérifiez les informations du bénéficiaire et votre solde PawaPay.";
+  }
+  return "Transaction rejetée par l'opérateur Mobile Money. Vérifiez votre numéro et votre solde, ou essayez un autre opérateur.";
 }
 
 /**
@@ -501,7 +523,7 @@ export async function initiatePawaPayDeposit(params: {
 }): Promise<InitiateDepositResponse> {
   const depositId = params.depositId || crypto.randomUUID();
   const apiKey = process.env.PAWAPAY_API_TOKEN || "pawapay_sandbox_placeholder_token_abc123";
-  const isProduction = process.env.PAWAPAY_ENVIRONMENT === "production";
+  const isProduction = isPawaPayProduction();
   const baseUrl = isProduction ? "https://api.pawapay.io" : "https://api.sandbox.pawapay.io";
   const correspondent = normalizePawaPayCorrespondent(params.correspondent);
   const cleanDesc = (params.statementDescription || "Ansella Academy").replace(/[^a-zA-Z0-9 ]/g, '').trim().substring(0, 22) || "Ansella Academy";
@@ -635,7 +657,7 @@ export interface PawaPayDepositStatusResponse {
  */
 export async function getPawaPayDepositStatus(depositId: string): Promise<PawaPayDepositStatusResponse> {
   const apiKey = process.env.PAWAPAY_API_TOKEN || "pawapay_sandbox_placeholder_token_abc123";
-  const isProduction = process.env.PAWAPAY_ENVIRONMENT === "production";
+  const isProduction = isPawaPayProduction();
   const baseUrl = isProduction ? "https://api.pawapay.io" : "https://api.sandbox.pawapay.io";
 
   try {
@@ -872,7 +894,7 @@ export async function initiatePawaPayPayout(params: {
     if (!response.ok || data.status === "REJECTED" || data.status === "FAILED") {
       const codeVal = failureCodeStr || root?.status || `HTTP_${response.status}`;
       const rawMsg = failureMsgStr || rawRejection || root?.message || root?.error || responseText;
-      const formatted = formatPawaPayFailureReason(codeVal, rawMsg);
+      const formatted = formatPawaPayFailureReason(codeVal, rawMsg, 'payout');
       const detailedError = rawRejection && !formatted.includes(rawRejection) && rawRejection !== '[object Object]'
         ? `${formatted} (Code PawaPay : ${rawRejection})`
         : formatted;
@@ -1049,7 +1071,7 @@ export async function getPawaPayPayoutStatus(payoutId: string, explicitEnv?: str
     const status = (payoutObj.status || '').toUpperCase();
     const failureCode = payoutObj.failureCode?.failureCode || (typeof payoutObj.failureCode === 'string' ? payoutObj.failureCode : undefined) || payoutObj.rejectionReason?.rejectionCode || payoutObj.failureReason;
     const failureMessage = payoutObj.failureCode?.failureMessage || payoutObj.rejectionReason?.rejectionMessage || payoutObj.failureReason || payoutObj.message || payoutObj.error;
-    const formattedReason = formatPawaPayFailureReason(failureCode, failureMessage);
+    const formattedReason = formatPawaPayFailureReason(failureCode, failureMessage, 'payout');
 
     return {
       success: true,
@@ -1158,4 +1180,65 @@ export function resolvePawaPayCorrespondent(
     exchangeRate,
     formattedPhone
   };
+}
+
+export type PawaPayCorrespondentStatus = 'OPERATIONAL' | 'DELAYED' | 'CLOSED';
+
+/**
+ * Fetch live deposit availability from PawaPay public /availability endpoint.
+ * Fail-open: returns an empty map on network error or timeout so checkout is never blocked.
+ */
+export async function fetchPawaPayDepositAvailability(
+  countryCode3?: string
+): Promise<Record<string, PawaPayCorrespondentStatus>> {
+  const isProduction = isPawaPayProduction();
+  const baseUrl = isProduction ? "https://api.pawapay.io" : "https://api.sandbox.pawapay.io";
+
+  try {
+    const res = await fetch(`${baseUrl}/availability`, {
+      method: "GET",
+      signal: AbortSignal.timeout(5000),
+      next: { revalidate: 60 },
+    });
+
+    if (!res.ok) {
+      return {};
+    }
+
+    const data = await res.json();
+    if (!Array.isArray(data)) {
+      return {};
+    }
+
+    const filterCountry = countryCode3 ? countryCode3.trim().toUpperCase() : null;
+    const result: Record<string, PawaPayCorrespondentStatus> = {};
+
+    for (const entry of data) {
+      const entryCountry = typeof entry?.country === 'string' ? entry.country.toUpperCase() : '';
+      if (filterCountry && entryCountry !== filterCountry) continue;
+
+      const correspondents = Array.isArray(entry?.correspondents) ? entry.correspondents : [];
+      for (const corr of correspondents) {
+        const rawCode = typeof corr?.correspondent === 'string' ? corr.correspondent.toUpperCase() : '';
+        if (!rawCode) continue;
+
+        const opTypes = Array.isArray(corr?.operationTypes) ? corr.operationTypes : [];
+        const depositOp = opTypes.find((op: any) => op?.operationType === 'DEPOSIT');
+        const status = typeof depositOp?.status === 'string' ? depositOp.status.toUpperCase() : '';
+
+        if (status === 'OPERATIONAL' || status === 'DELAYED' || status === 'CLOSED') {
+          result[rawCode] = status;
+          const normalized = normalizePawaPayCorrespondent(rawCode);
+          if (normalized) {
+            result[normalized] = status;
+          }
+        }
+      }
+    }
+
+    return result;
+  } catch (err) {
+    console.warn("[PawaPayService] Live availability check failed (fail-open):", err);
+    return {};
+  }
 }
