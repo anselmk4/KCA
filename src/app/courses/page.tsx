@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { Search, Loader2, BookOpen, Clock, ArrowRight, Star, Sparkles, GraduationCap } from "lucide-react";
+import { Search, Loader2, BookOpen, Clock, ArrowRight, Star, Sparkles, GraduationCap, Users } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import { supabase } from "@/lib/supabase/client";
 import { ColorfulContentCover } from "@/components/ui/ColorfulContentCover";
@@ -28,6 +28,7 @@ interface Course {
   weeks: number;
   hours: number;
   level: string;
+  enrolledCount: number;
 }
 
 export const COURSE_LANGUAGES_CATALOG = [
@@ -52,16 +53,35 @@ export default function CoursesPage() {
   useEffect(() => {
     async function loadCourses() {
       try {
-        const { data, error } = await supabase
-          .from("courses")
-          .select("id, title, description, short_description, price, level, thumbnail_url, category_id, categories(name), language")
-          .eq("status", "PUBLISHED");
+        const [coursesRes, presenceRes] = await Promise.all([
+          supabase
+            .from("courses")
+            .select("id, title, description, short_description, price, level, thumbnail_url, category_id, categories(name), language, enrollment_count")
+            .eq("status", "PUBLISHED"),
+          fetch("/api/courses/presence").catch(() => null),
+        ]);
+
+        let presenceStats: Record<string, { enrolledCount?: number }> = {};
+        let presenceLoaded = false;
+        if (presenceRes && presenceRes.ok) {
+          try {
+            const presenceData = await presenceRes.json();
+            if (presenceData?.stats && typeof presenceData.stats === "object") {
+              presenceStats = presenceData.stats;
+              presenceLoaded = true;
+            }
+          } catch {
+            // ignore JSON parse failure and fallback to enrollment_count
+          }
+        }
+
+        const { data, error } = coursesRes;
 
         if (error) {
           // Retry without language column if schema is not refreshed
           const { data: retryData } = await supabase
             .from("courses")
-            .select("id, title, description, short_description, price, level, thumbnail_url, category_id, categories(name)")
+            .select("id, title, description, short_description, price, level, thumbnail_url, category_id, categories(name), enrollment_count")
             .eq("status", "PUBLISHED");
 
           if (retryData) {
@@ -82,6 +102,9 @@ export default function CoursesPage() {
                 weeks: 8,
                 hours: 45,
                 level,
+                enrolledCount: presenceLoaded
+                  ? (presenceStats[item.id]?.enrolledCount ?? 0)
+                  : (Number(item.enrollment_count) || 0),
               };
             });
             setCourses(mapped);
@@ -107,6 +130,9 @@ export default function CoursesPage() {
               weeks: 8,
               hours: 45,
               level,
+              enrolledCount: presenceLoaded
+                ? (presenceStats[item.id]?.enrolledCount ?? 0)
+                : (Number(item.enrollment_count) || 0),
             };
           });
           setCourses(mapped);
@@ -407,11 +433,24 @@ function CourseCard({ course }: { course: Course }) {
         </div>
 
         {/* Info metrics & price */}
-        <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1 text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase">
               <Clock className="w-3.5 h-3.5" />
               <span>{course.weeks} {isEn ? "WEEKS" : "SEMAINES"}</span>
+            </div>
+            <div className="flex items-center gap-1 text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
+              <Users className="w-3.5 h-3.5 text-teal-500" />
+              <span>
+                {course.enrolledCount}{" "}
+                {isEn
+                  ? course.enrolledCount === 1
+                    ? "learner"
+                    : "learners"
+                  : course.enrolledCount === 1
+                  ? "apprenant"
+                  : "apprenants"}
+              </span>
             </div>
           </div>
           <div className="text-right">
